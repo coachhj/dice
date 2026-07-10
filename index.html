@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>주사위 굴리기</title>
+<style>
+  :root{
+    --felt:#163428;
+    --felt-2:#1e4636;
+    --felt-rim:#0d2018;
+    --ivory:#f3ead9;
+    --ivory-edge:#d9c9a8;
+    --pip:#27231d;
+    --gold:#caa53a;
+    --gold-soft:#e8cd83;
+  }
+
+  *{ box-sizing:border-box; }
+
+  html,body{
+    height:100%;
+    margin:0;
+    overflow:hidden;
+    background:
+      radial-gradient(circle at 50% 18%, var(--felt-2), var(--felt) 62%, var(--felt-rim) 100%);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+    color:var(--ivory);
+    -webkit-tap-highlight-color:transparent;
+    touch-action:manipulation;
+  }
+
+  .felt-texture{
+    position:fixed; inset:0;
+    pointer-events:none;
+    background-image:
+      repeating-linear-gradient(0deg, rgba(255,255,255,0.018) 0px, rgba(255,255,255,0.018) 1px, transparent 1px, transparent 3px),
+      repeating-linear-gradient(90deg, rgba(0,0,0,0.02) 0px, rgba(0,0,0,0.02) 1px, transparent 1px, transparent 3px);
+    mix-blend-mode:overlay;
+  }
+
+  .app{
+    position:relative;
+    height:100%;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:space-between;
+    padding:env(safe-area-inset-top,28px) 20px env(safe-area-inset-bottom,28px);
+  }
+
+  .hint{
+    margin-top:6px;
+    font-size:13px;
+    letter-spacing:0.12em;
+    text-transform:uppercase;
+    color:var(--gold-soft);
+    opacity:0.85;
+    text-align:center;
+    transition:opacity .25s ease;
+  }
+  .hint.dim{ opacity:0.35; }
+
+  .stage{
+    position:relative;
+    width:min(92vw,420px);
+    height:min(92vw,420px);
+    perspective:900px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    cursor:pointer;
+    outline:none;
+  }
+  .stage:focus-visible .cube{
+    box-shadow:0 0 0 3px var(--gold-soft);
+  }
+
+  .shadow{
+    position:absolute;
+    bottom:18%;
+    left:50%;
+    width:108px;
+    height:32px;
+    border-radius:50%;
+    background:radial-gradient(closest-side, rgba(0,0,0,0.55), rgba(0,0,0,0));
+    transform:translate(-50%,0) scale(1);
+    filter:blur(1px);
+    will-change:transform,opacity;
+  }
+
+  .dice-pos{
+    position:absolute;
+    top:50%;
+    left:50%;
+    width:104px;
+    height:104px;
+    will-change:transform;
+  }
+
+  .cube{
+    position:absolute;
+    inset:0;
+    transform-style:preserve-3d;
+    will-change:transform;
+  }
+
+  .face{
+    position:absolute;
+    width:104px;
+    height:104px;
+    border-radius:16px;
+    background:linear-gradient(155deg, var(--ivory) 0%, #ece0c9 100%);
+    box-shadow:
+      inset 0 0 0 1px var(--ivory-edge),
+      inset 0 6px 14px rgba(255,255,255,0.55),
+      inset 0 -10px 18px rgba(0,0,0,0.10);
+    display:grid;
+    grid-template-columns:1fr 1fr 1fr;
+    grid-template-rows:1fr 1fr 1fr;
+    padding:16px;
+  }
+
+  .pip{
+    width:18px;
+    height:18px;
+    border-radius:50%;
+    align-self:center;
+    justify-self:center;
+    background:radial-gradient(circle at 35% 30%, #4a443a, var(--pip) 70%);
+    box-shadow:0 1px 1px rgba(255,255,255,0.25) inset, 0 1px 2px rgba(0,0,0,0.4);
+  }
+  .tl{ grid-area:1/1; } .tc{ grid-area:1/2; } .tr{ grid-area:1/3; }
+  .ml{ grid-area:2/1; } .mc{ grid-area:2/2; } .mr{ grid-area:2/3; }
+  .bl{ grid-area:3/1; } .bc{ grid-area:3/2; } .br{ grid-area:3/3; }
+
+  .face-1{ transform:translateZ(52px); }
+  .face-6{ transform:rotateY(180deg) translateZ(52px); }
+  .face-2{ transform:rotateY(90deg) translateZ(52px); }
+  .face-5{ transform:rotateY(-90deg) translateZ(52px); }
+  .face-3{ transform:rotateX(90deg) translateZ(52px); }
+  .face-4{ transform:rotateX(-90deg) translateZ(52px); }
+
+  .result{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:2px;
+    min-height:108px;
+    justify-content:flex-end;
+  }
+  .result .label{
+    font-size:12px;
+    letter-spacing:0.18em;
+    text-transform:uppercase;
+    color:var(--gold-soft);
+    opacity:0;
+    transform:translateY(4px);
+    transition:opacity .3s ease, transform .3s ease;
+  }
+  .result .number{
+    font-size:64px;
+    font-weight:700;
+    line-height:1;
+    color:var(--ivory);
+    text-shadow:0 0 22px rgba(202,165,58,0.55);
+    opacity:0;
+    transform:translateY(10px) scale(0.85);
+    transition:opacity .35s cubic-bezier(.2,.8,.2,1), transform .35s cubic-bezier(.2,.8,.2,1);
+  }
+  .result.show .label,
+  .result.show .number{
+    opacity:1;
+    transform:translateY(0) scale(1);
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    .result .number, .result .label{ transition:none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="felt-texture"></div>
+
+<div class="app">
+  <div class="hint" id="hint">탭해서 굴리기</div>
+
+  <div class="stage" id="stage" role="button" tabindex="0" aria-label="주사위 굴리기">
+    <div class="shadow" id="shadow"></div>
+    <div class="dice-pos" id="dicePos">
+      <div class="cube" id="cube">
+        <div class="face face-1"><span class="pip mc"></span></div>
+        <div class="face face-2"><span class="pip tr"></span><span class="pip bl"></span></div>
+        <div class="face face-3"><span class="pip tr"></span><span class="pip mc"></span><span class="pip bl"></span></div>
+        <div class="face face-4"><span class="pip tl"></span><span class="pip tr"></span><span class="pip bl"></span><span class="pip br"></span></div>
+        <div class="face face-5"><span class="pip tl"></span><span class="pip tr"></span><span class="pip mc"></span><span class="pip bl"></span><span class="pip br"></span></div>
+        <div class="face face-6"><span class="pip tl"></span><span class="pip ml"></span><span class="pip bl"></span><span class="pip tr"></span><span class="pip mr"></span><span class="pip br"></span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="result" id="result">
+    <div class="label">나온 숫자</div>
+    <div class="number" id="number">—</div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var canonical = {
+    1:{x:0,y:0},
+    2:{x:0,y:-90},
+    3:{x:-90,y:0},
+    4:{x:90,y:0},
+    5:{x:0,y:90},
+    6:{x:0,y:180}
+  };
+
+  var stage   = document.getElementById('stage');
+  var dicePos = document.getElementById('dicePos');
+  var cube    = document.getElementById('cube');
+  var shadowEl= document.getElementById('shadow');
+  var hint    = document.getElementById('hint');
+  var resultEl= document.getElementById('result');
+  var numberEl= document.getElementById('number');
+
+  var GRAVITY = 3200;
+  var REST_Y  = 0.45;
+  var WALL_X  = 150, REST_X = 0.6;
+  var WALL_Z  = 110, REST_Z = 0.6;
+  var ROLL_FRICTION = 650;
+  var DICE_R = 52;
+  var TIME_SCALE = 0.5; // slows the physics clock so the sequence takes ~2x as long
+
+  var state = 'idle'; // idle | tumble | settle
+  var t0 = 0, lastTime = 0;
+  var settleStart = 0, settleFrom = {}, settleTo = {};
+  var SETTLE_MS = 320;
+
+  var p = {
+    x:0, y:0, z:0,
+    vx:0, vy:0, vz:0,
+    rx:0, ry:0, rz:0,
+    rvx:0, rvy:0, rvz:0,
+    sx:1, sy:1, sz:1
+  };
+
+  var target = 1;
+  var rafId = null;
+
+  function rand(min,max){ return min + Math.random()*(max-min); }
+  function sign(){ return Math.random() < 0.5 ? -1 : 1; }
+
+  function resetPhysics(){
+    p.x=0; p.y=0; p.z=0;
+    p.vx = rand(340,540) * sign();
+    p.vy = rand(600,740);
+    p.vz = rand(260,420) * sign();
+    p.rx = cube._curRx || 0;
+    p.ry = cube._curRy || 0;
+    p.rz = cube._curRz || 0;
+    p.rvx = rand(620,1100) * sign();
+    p.rvy = rand(620,1100) * sign();
+    p.rvz = rand(360,800) * sign();
+    p.sx=1; p.sy=1; p.sz=1;
+    p.phase = 'air';
+  }
+
+  function render(){
+    dicePos.style.transform =
+      'translate(-50%,-50%) translateX('+p.x.toFixed(1)+'px) translateY('+(-p.y).toFixed(1)+'px) translateZ('+p.z.toFixed(1)+'px) scale3d('+p.sx.toFixed(3)+','+p.sy.toFixed(3)+','+p.sz.toFixed(3)+')';
+
+    cube.style.transform =
+      'rotateX('+p.rx.toFixed(2)+'deg) rotateY('+p.ry.toFixed(2)+'deg) rotateZ('+p.rz.toFixed(2)+'deg)';
+
+    cube._curRx = p.rx; cube._curRy = p.ry; cube._curRz = p.rz;
+
+    var heightNorm = Math.min(1, p.y / 180);
+    var shScale = 1 - heightNorm*0.45;
+    var shOpacity = 0.55 - heightNorm*0.4;
+    shadowEl.style.transform = 'translate(-50%,0) translateX('+p.x.toFixed(1)+'px) scale('+shScale.toFixed(3)+')';
+    shadowEl.style.opacity = Math.max(0.08, shOpacity).toFixed(3);
+  }
+
+  function squashOnImpact(strength){
+    p.sy = 1 - 0.32*strength;
+    p.sx = 1 + 0.16*strength;
+    p.sz = 1 + 0.16*strength;
+  }
+
+  function relaxSquash(dt){
+    var k = Math.min(1, dt*10);
+    p.sx += (1-p.sx)*k;
+    p.sy += (1-p.sy)*k;
+    p.sz += (1-p.sz)*k;
+  }
+
+  function tumbleStep(dt){
+    var totalElapsed = (performance.now() - t0)/1000;
+    if (totalElapsed > 3.2){ beginSettle(); render(); return; }
+    dt = dt * TIME_SCALE;
+
+    if (p.phase === 'air'){
+      // vertical bounce
+      p.vy -= GRAVITY*dt;
+      p.y  += p.vy*dt;
+      if (p.y <= 0){
+        p.y = 0;
+        var impactSpeed = Math.abs(p.vy);
+        p.vy = impactSpeed * REST_Y;
+        if (p.vy < 18) p.vy = 0;
+        squashOnImpact(Math.min(1, impactSpeed/900));
+        p.rvx *= 0.55; p.rvy *= 0.55; p.rvz *= 0.55;
+      }
+
+      // horizontal, with wall bounce, light air drag
+      p.x += p.vx*dt;
+      if (p.x > WALL_X){ p.x = WALL_X; p.vx = -Math.abs(p.vx)*REST_X; }
+      if (p.x < -WALL_X){ p.x = -WALL_X; p.vx = Math.abs(p.vx)*REST_X; }
+      p.vx *= Math.pow(0.5, dt);
+
+      p.z += p.vz*dt;
+      if (p.z > WALL_Z){ p.z = WALL_Z; p.vz = -Math.abs(p.vz)*REST_Z; }
+      if (p.z < -WALL_Z){ p.z = -WALL_Z; p.vz = Math.abs(p.vz)*REST_Z; }
+      p.vz *= Math.pow(0.5, dt);
+
+      // free tumbling spin while airborne
+      var rdamp = Math.pow(0.22, dt);
+      p.rvx *= rdamp; p.rvy *= rdamp; p.rvz *= rdamp;
+      p.rx += p.rvx*dt;
+      p.ry += p.rvy*dt;
+      p.rz += p.rvz*dt;
+
+      relaxSquash(dt);
+
+      var vertResting = (p.y === 0 && Math.abs(p.vy) < 1e-3);
+      if (vertResting){
+        p.phase = 'roll';
+        // lock a fixed orientation target now, so the pull-in below is stable
+        var c0 = canonical[target];
+        p.targetRx = nearest(p.rx, c0.x);
+        p.targetRy = nearest(p.ry, c0.y);
+        p.targetRz = Math.round(p.rz/90)*90; // in-plane spin is free to land on any quarter-turn
+      }
+    } else {
+      // on the table now: roll across the surface, rotation locked to motion
+      var speed = Math.hypot(p.vx, p.vz);
+      if (speed > 0){
+        var decel = ROLL_FRICTION*dt;
+        if (decel >= speed){
+          p.vx = 0; p.vz = 0;
+        } else {
+          var nx = p.vx/speed, nz = p.vz/speed;
+          p.vx -= nx*decel;
+          p.vz -= nz*decel;
+        }
+      }
+
+      p.x += p.vx*dt;
+      p.z += p.vz*dt;
+
+      if (p.x > WALL_X){ p.x = WALL_X; p.vx = -Math.abs(p.vx)*0.5; }
+      if (p.x < -WALL_X){ p.x = -WALL_X; p.vx = Math.abs(p.vx)*0.5; }
+      if (p.z > WALL_Z){ p.z = WALL_Z; p.vz = -Math.abs(p.vz)*0.5; }
+      if (p.z < -WALL_Z){ p.z = -WALL_Z; p.vz = Math.abs(p.vz)*0.5; }
+
+      // rolling without slipping: spin rate follows ground speed
+      var k = 180/Math.PI;
+      p.rvz = -(p.vx/DICE_R)*k;
+      p.rvx =  (p.vz/DICE_R)*k;
+      p.rz += p.rvz*dt;
+      p.rx += p.rvx*dt;
+      p.rvy *= Math.pow(0.1, dt);
+      p.ry  += p.rvy*dt;
+
+      // as it slows, gently steer toward the locked target so it arrives
+      // already close to the right face instead of needing a last-instant snap
+      var rollSpeed = Math.hypot(p.vx, p.vz);
+      var settleness = 1 - Math.min(1, rollSpeed/240);
+      var pull = Math.min(1, 7*dt*settleness*settleness*settleness);
+      p.rx += (p.targetRx - p.rx) * pull;
+      p.ry += (p.targetRy - p.ry) * pull;
+      p.rz += (p.targetRz - p.rz) * pull;
+
+      // same gentle pull, but drifting the position back toward the center
+      // so it finishes in the middle of the stage instead of wherever it stopped
+      p.x += (0 - p.x) * pull;
+      p.z += (0 - p.z) * pull;
+
+      relaxSquash(dt);
+
+      if (rollSpeed < 10){
+        beginSettle();
+      }
+    }
+
+    render();
+  }
+
+  function nearest(current, canon){
+    return canon + Math.round((current - canon)/360)*360;
+  }
+
+  function beginSettle(){
+    state = 'settle';
+    settleStart = performance.now();
+    settleFrom = { x:p.x, y:p.y, z:p.z, rx:p.rx, ry:p.ry, rz:p.rz, sx:p.sx, sy:p.sy, sz:p.sz };
+    settleTo = {
+      x: 0, y: 0, z: 0,
+      rx: p.targetRx, ry: p.targetRy, rz: p.targetRz,
+      sx:1, sy:1, sz:1
+    };
+  }
+
+  function easeInOutCubic(t){
+    return t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3) / 2;
+  }
+
+  function settleStep(now){
+    var t = Math.min(1, (now - settleStart)/SETTLE_MS);
+    var e = easeInOutCubic(t);
+
+    p.x  = settleFrom.x  + (settleTo.x  - settleFrom.x)*e;
+    p.y  = settleFrom.y  + (settleTo.y  - settleFrom.y)*e;
+    p.z  = settleFrom.z  + (settleTo.z  - settleFrom.z)*e;
+    p.rx = settleFrom.rx + (settleTo.rx - settleFrom.rx)*e;
+    p.ry = settleFrom.ry + (settleTo.ry - settleFrom.ry)*e;
+    p.rz = settleFrom.rz + (settleTo.rz - settleFrom.rz)*e;
+    p.sx = settleFrom.sx + (settleTo.sx - settleFrom.sx)*e;
+    p.sy = settleFrom.sy + (settleTo.sy - settleFrom.sy)*e;
+    p.sz = settleFrom.sz + (settleTo.sz - settleFrom.sz)*e;
+
+    render();
+
+    if (t >= 1){
+      finish();
+    }
+  }
+
+  function finish(){
+    state = 'idle';
+    rafId = null;
+    numberEl.textContent = target;
+    resultEl.classList.add('show');
+    hint.textContent = '다시 탭하면 다시 굴려요';
+    hint.classList.add('dim');
+  }
+
+  function frame(){
+    var now = performance.now();
+    var dt = Math.min(0.032, (now - lastTime)/1000);
+    lastTime = now;
+
+    if (state === 'tumble'){
+      tumbleStep(dt);
+    } else if (state === 'settle'){
+      settleStep(now);
+    }
+
+    if (state !== 'idle'){
+      rafId = requestAnimationFrame(frame);
+    }
+  }
+
+  function roll(){
+    if (state !== 'idle') return;
+
+    target = 1 + Math.floor(Math.random()*6);
+    resultEl.classList.remove('show');
+    hint.classList.remove('dim');
+    hint.textContent = '굴리는 중…';
+
+    resetPhysics();
+
+    state = 'tumble';
+    t0 = performance.now();
+    lastTime = performance.now();
+    rafId = requestAnimationFrame(frame);
+  }
+
+  stage.addEventListener('click', roll);
+  stage.addEventListener('keydown', function(e){
+    if (e.key === ' ' || e.key === 'Enter'){
+      e.preventDefault();
+      roll();
+    }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
